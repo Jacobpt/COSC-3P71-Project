@@ -1,38 +1,114 @@
-
 from Chess import ChessPlayer
 from Chess import Board
 
-class AlphaBetaEngine(ChessPlayer) :
 
-#What the Board class comes with, which should be enough to program Alpha Beta with minimal chess knowledge:
-# The board class represents a game state.
-# b.get_legal_moves(): returns a list of all legal moves from this position.
-# The format shouldn't matter, but it is (source, destination, ?promotion)
-# b.whiteToMove: Boolean value of whether it is white to move or not.
-# b.apply_moves(move): apply the move m, returns a new Board containing the state after that move is made
-# b.whitePiecesList: A list of all white pieces in tuple format (rank, file, piece). More on 'piece' later
-# b.blackPiecesList: self explanatory
-# the rank and file shouldn't matter for this, so just use piece[2] to get the piece value
-# Board.Board.TYPE_Pawn, Board.Board.TYPE_ROOK.. etc: Constants. 'piece' will be one of those constants
-# These can be compared directly: if piece[2] == Board.Board.TYPE_ROOK, then the piece in question is a rook, etc.
+class AlphaBetaEngine(ChessPlayer.ChessPlayer):
 
-# To assess the score at a leaf node, simply add the piece values for each side and find the difference
-# The standard agreed upon piece values are:
-# Pawns are worth 1 point, Bishops and Knights are worth 3 points, Rooks are worth 5, Queens are worth 9
-# Note that the constants are NOT equal to these values
-# Positive scores representing white advantage, negative scores representing black, maybe?
+    def evaluate(self, b):
+        piece_values = {
+            Board.Board.TYPE_PAWN: 1,
+            Board.Board.TYPE_KNIGHT: 3,
+            Board.Board.TYPE_BISHOP: 3,
+            Board.Board.TYPE_ROOK: 5,
+            Board.Board.TYPE_QUEEN: 9,
+            Board.Board.TYPE_KING: 0
+        }
 
-# If get_legal_moves() returns an empty list, that means the game is over.
-# Use b.white_in_check() or b.black_in_check() depending on who is to move.
-# If it returns true, the other side has won. Otherwise, it is a draw.
-# e.g. :
-# b.whiteToMove == True
-# b.get_legal_moves == []
-# b.white_in_check == True
-# this means black has won
-# obviously, a finished game is a leaf node, and the result supersedes the material score.
+        white_score = 0
+        black_score = 0
 
-#next_move should simply return whichever move (from get_legal_moves) is judged to be best.
+        for piece in b.whitePiecesList:
+            white_score += piece_values[piece[2]]
 
-    def next_move(self, b : Board.Board, search_depth = 5) :
-        pass
+        for piece in b.blackPiecesList:
+            black_score += piece_values[piece[2]]
+
+        return white_score - black_score
+
+    def alpha_beta(self, b, depth, alpha, beta):
+        moves = b.get_legal_moves()
+
+        # Check if the game is over
+        if not moves:
+            if b.whiteToMove:
+                # Workaround for white_in_check() bug
+                if b.whiteKingLocation == [] or (
+                    not b.insufficient_material and
+                    Board._under_attack(
+                        b.position, b.whiteKingLocation, False
+                    )
+                ):
+                    return -10000
+            elif b.black_in_check():
+                return 10000
+
+            return 0
+
+        # Evaluate the board at the depth limit
+        if depth <= 0:
+            return self.evaluate(b)
+
+        # White is MAX
+        if b.whiteToMove:
+            best_score = float('-inf')
+
+            for move in moves:
+                score = self.alpha_beta(
+                    b.apply_move(move), depth - 1, alpha, beta
+                )
+
+                best_score = max(best_score, score)
+                alpha = max(alpha, best_score)
+
+                if alpha >= beta:
+                    break
+
+        # Black is MIN
+        else:
+            best_score = float('inf')
+
+            for move in moves:
+                score = self.alpha_beta(
+                    b.apply_move(move), depth - 1, alpha, beta
+                )
+
+                best_score = min(best_score, score)
+                beta = min(beta, best_score)
+
+                if alpha >= beta:
+                    break
+
+        return best_score
+
+    def next_move(self, b: Board.Board, search_depth=2):
+        moves = b.get_legal_moves()
+
+        if not moves:
+            return None
+
+        best_move = moves[0]
+        alpha = float('-inf')
+        beta = float('inf')
+
+        best_score = float('-inf') if b.whiteToMove else float('inf')
+
+        for move in moves:
+            score = self.alpha_beta(
+                b.apply_move(move), search_depth - 1, alpha, beta
+            )
+
+            if b.whiteToMove:
+                if score > best_score:
+                    best_score = score
+                    best_move = move
+
+                alpha = max(alpha, best_score)
+
+            else:
+                if score < best_score:
+                    best_score = score
+                    best_move = move
+
+                beta = min(beta, best_score)
+
+        return best_move
